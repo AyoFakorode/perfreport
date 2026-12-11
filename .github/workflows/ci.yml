@@ -15,7 +15,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install the Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -26,6 +26,27 @@ jobs:
         run: |
           rustc --version
           cargo --version
+
+      - name: Build and run the original C++ PerfReport
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC C++ toolchain was not found' }
+          $build = 'call "{0}\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /O2 cpp\perfreport.cpp /Fe:"%RUNNER_TEMP%\perfreport-cpp.exe" && "%RUNNER_TEMP%\perfreport-cpp.exe"' -f $vs
+          cmd.exe /d /c $build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Cargo project creation on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-Location $env:RUNNER_TEMP
+          cargo new perfreport --vcs none
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location perfreport
+          cargo run
 
       - name: Check formatting
         run: cargo fmt --all --check
@@ -48,7 +69,7 @@ jobs:
     needs: build-and-test
     steps:
       - name: Check out the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Build the container image
         run: docker build -t perfreport:ci .
